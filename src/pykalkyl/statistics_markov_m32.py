@@ -1,0 +1,275 @@
+"""M32 Markov-chain utilities on transition matrices and VAR/VEC conversions."""
+
+import numpy as np
+
+from .statistical_learning import _outputs
+
+
+def _chain(P):
+    array = np.asarray(P)
+    if array.dtype.kind not in "buif":
+        raise TypeError("P must be a real numeric matrix")
+    P = array.astype(float)
+    if P.ndim != 2 or P.shape[0] != P.shape[1] or P.shape[0] == 0:
+        raise ValueError("P must be a square transition matrix")
+    if not np.all(np.isfinite(P)) or (P < -1e-12).any() or not np.allclose(P.sum(axis=1), 1.0, atol=1e-8):
+        raise ValueError("P must have nonnegative entries and rows summing to one")
+    return P
+
+
+def _reach(P):
+    n = P.shape[0]
+    R = (P > 0) | np.eye(n, dtype=bool)
+    for _ in range(max(1, int(np.ceil(np.log2(n))) + 1)):
+        R = R | ((R.astype(int) @ R.astype(int)) > 0)
+    return R
+
+
+def _states(target, n):
+    t = np.asarray(target).ravel()
+    if t.dtype.kind not in "iuf" or t.size == 0 or (t != np.round(t)).any() or (t < 1).any() or (t > n).any():
+        raise ValueError("Target states must be 1-based integer indices within the chain")
+    return np.unique(t.astype(int) - 1)
+
+
+def asymptotics(P, nargout=1):
+    """Stationary distributions of a finite chain, one row per recurrent class.
+
+    xFix = asymptotics(P); [xFix, tMix] = asymptotics(P, nargout=2) with tMix = -1/log(second largest eigenvalue modulus) (inf when that modulus is 1, 0 when it is 0).
+    Takes the transition matrix itself rather than a chain object; periodic chains give the stationary (not limiting) distribution.
+
+    Example: asymptotics([[0.9, 0.1], [0.5, 0.5]], nargout=2)
+    """
+    P = _chain(P)
+    n = P.shape[0]
+    R = _reach(P)
+    comm = R & R.T
+    seen, rows = set(), []
+    for i in range(n):
+        if i in seen:
+            continue
+        members = np.flatnonzero(comm[i])
+        seen.update(members.tolist())
+        if R[i].sum() == members.size:  # closed class -> recurrent
+            Q = P[np.ix_(members, members)]
+            m = members.size
+            A = np.vstack([Q.T - np.eye(m), np.ones((1, m))])
+            b = np.zeros(m + 1)
+            b[-1] = 1
+            pi = np.linalg.lstsq(A, b, rcond=None)[0]
+            pi = np.clip(pi, 0, None)
+            pi /= pi.sum()
+            row = np.zeros(n)
+            row[members] = pi
+            rows.append(row)
+    x = np.array(rows)
+    mod = np.sort(np.abs(np.linalg.eigvals(P)))[::-1]
+    mu = mod[1] if n > 1 else 0.0
+    if mu < 1e-12:
+        mix = 0.0
+    elif mu > 1 - 1e-9:
+        mix = float("inf")
+    else:
+        mix = float(-1 / np.log(mu))
+    return _outputs(nargout, x, mix)
+
+
+def hitprob(P, target):
+    """Probability of ever reaching a set of target states from each state.
+
+    hp = hitprob(P, [1 3]) gives a 1-by-n row; target entries are 1-based and have probability 1, states that cannot reach the set get 0.
+    Works on the transition matrix directly and solves the minimal nonnegative first-step system.
+
+    Example: hitprob([[1, 0, 0], [0.3, 0.4, 0.3], [0, 0, 1]], 3)
+    """
+    P = _chain(P)
+    n = P.shape[0]
+    t = _states(target, n)
+    R = _reach(P)
+    hp = np.zeros(n)
+    hp[t] = 1.0
+    can = np.array([R[i, t].any() for i in range(n)])
+    free = np.array([i for i in range(n) if can[i] and i not in set(t.tolist())], dtype=int)
+    if free.size:
+        Q = P[np.ix_(free, free)]
+        b = P[np.ix_(free, t)].sum(axis=1)
+        hp[free] = np.linalg.lstsq(np.eye(free.size) - Q, b, rcond=None)[0]
+    return np.clip(hp, 0, 1).reshape(1, -1)
+
+
+def hittime(P, target):
+    """Expected number of steps to first reach a set of target states.
+
+    ht = hittime(P, [2]) gives a 1-by-n row; target states have 0 and states that may never reach the set have inf.
+    Works on the transition matrix directly.
+
+    Example: hittime([[0.5, 0.5, 0], [0.2, 0.3, 0.5], [0, 0, 1]], 3)
+    """
+    P = _chain(P)
+    n = P.shape[0]
+    t = _states(target, n)
+    hp = hitprob(P, t + 1).ravel()
+    ht = np.full(n, np.inf)
+    ht[t] = 0.0
+    sure = np.array([i for i in range(n) if hp[i] > 1 - 1e-10 and i not in set(t.tolist())], dtype=int)
+    if sure.size:
+        Q = P[np.ix_(sure, sure)]
+        ht[sure] = np.linalg.solve(np.eye(sure.size) - Q, np.ones(sure.size))
+    return ht.reshape(1, -1)
+
+
+def lazy(P, w=0.5):
+    """Lazy version of a chain: stay put with weight w, otherwise move as before.
+
+    L = lazy(P) uses w = 0.5; L = lazy(P, [0.2 0.5 0.9]) gives a separate weight to each state (row i becomes (1-w_i) P_i + w_i e_i).
+
+    Example: lazy([[0, 1], [1, 0]], 0.25)
+    """
+    P = _chain(P)
+    n = P.shape[0]
+    w = np.asarray(w, dtype=float).ravel()
+    if w.size == 1:
+        w = np.repeat(w, n)
+    if w.size != n or (w < 0).any() or (w > 1).any():
+        raise ValueError("w must be a scalar or a vector with n entries in [0, 1]")
+    return (1 - w)[:, None] * P + np.diag(w)
+
+
+def subchain(P, states, nargout=1):
+    """Closed sub-chain generated by the given states (their forward-reachable set).
+
+    S = subchain(P, [2]); [S, kept] = subchain(P, [2], nargout=2) also returns the kept 1-based state indices in increasing order.
+    Transition probabilities are copied unchanged, so rows still sum to one.
+
+    Example: subchain([[0.5, 0.5, 0], [0, 0.5, 0.5], [0, 0, 1]], 2)
+    """
+    P = _chain(P)
+    s = _states(states, P.shape[0])
+    R = _reach(P)
+    keep = np.flatnonzero(R[s].any(axis=0))
+    return _outputs(nargout, P[np.ix_(keep, keep)], (keep + 1).astype(float))
+
+
+def redistribute(P, numSteps, X0=None):
+    """Evolution of a state distribution over a number of steps.
+
+    X = redistribute(P, 5); X = redistribute(P, 5, [1 0 0]) returns (1 + numSteps)-by-n rows starting with the normalized initial distribution (uniform by default).
+
+    Example: redistribute([[0.9, 0.1], [0.5, 0.5]], 3, [1, 0])
+    """
+    P = _chain(P)
+    steps = np.asarray(numSteps)
+    if steps.size != 1 or steps.dtype.kind not in "iuf" or float(steps) != int(steps) or int(steps) < 0:
+        raise ValueError("numSteps must be a nonnegative integer")
+    n = P.shape[0]
+    if X0 is None:
+        x = np.full(n, 1.0 / n)
+    else:
+        x = np.asarray(X0, dtype=float).ravel()
+        if x.size != n or (x < 0).any() or x.sum() <= 0:
+            raise ValueError("X0 must be a nonnegative vector with one entry per state")
+        x = x / x.sum()
+    out = [x]
+    for _ in range(int(steps)):
+        x = x @ P
+        out.append(x)
+    return np.array(out)
+
+
+def mcmix(numStates, Zeros=0, seed=None):
+    """Random transition matrix with a chosen number of structural zeros.
+
+    P = mcmix(4); P = mcmix(5, Zeros=6, seed=1). Rows are Dirichlet(1) draws; zeros are placed at random positions while keeping at least one positive entry per row.
+    Irreducibility is not enforced.
+
+    Example: mcmix(3, Zeros=2, seed=1)
+    """
+    n = np.asarray(numStates)
+    if n.size != 1 or n.dtype.kind not in "iuf" or float(n) != int(n) or int(n) < 1:
+        raise ValueError("numStates must be a positive integer")
+    n = int(n)
+    z = int(Zeros)
+    if not 0 <= z <= n * (n - 1):
+        raise ValueError("Zeros must be between 0 and n*(n-1)")
+    rng = np.random.default_rng(seed)
+    P = rng.dirichlet(np.ones(n), size=n)
+    mask = np.ones((n, n), dtype=bool)
+    cells = list(rng.permutation(n * n))
+    placed = 0
+    for c in cells:
+        if placed == z:
+            break
+        i, j = divmod(int(c), n)
+        if mask[i].sum() > 1:
+            mask[i, j] = False
+            placed += 1
+    P = P * mask
+    return P / P.sum(axis=1, keepdims=True)
+
+
+def _lags(var, label):
+    if isinstance(var, np.ndarray) and var.ndim == 3:
+        mats = [var[:, :, i] for i in range(var.shape[2])]
+    elif isinstance(var, (list, tuple)):
+        mats = [np.asarray(m, dtype=float) for m in var]
+    else:
+        mats = [np.asarray(var, dtype=float)]
+    if not mats:
+        raise ValueError(f"{label} must contain at least one matrix")
+    m = mats[0].shape[0]
+    if any(a.ndim != 2 or a.shape != (m, m) for a in mats):
+        raise ValueError(f"{label} must hold square matrices of one size")
+    return mats
+
+
+def var2vec(VAR):
+    """Convert VAR lag coefficients to vector error-correction form.
+
+    [VEC, C] = var2vec({A1, A2, A3}) gives q = p-1 coefficients of lagged differences (m-by-m-by-q array) and C = A1 + ... + Ap - I; also accepts an m-by-m-by-p array.
+    With one lag VEC has no matrices (m-by-m-by-0).
+
+    Example: var2vec([[[0.5, 0.1], [0.2, 0.4]], [[0.1, 0.0], [0.0, 0.1]]])
+    """
+    mats = _lags(VAR, "VAR")
+    m = mats[0].shape[0]
+    C = sum(mats) - np.eye(m)
+    p = len(mats)
+    vec = np.zeros((m, m, p - 1))
+    for j in range(p - 1):
+        vec[:, :, j] = -sum(mats[j + 1:])
+    return vec, C
+
+
+def vec2var(VEC, C):
+    """Convert vector error-correction coefficients back to VAR lag matrices.
+
+    VAR = vec2var(VEC, C) returns an m-by-m-by-p array with p = q+1; A1 = C + I + B1, Aj = Bj - B(j-1), Ap = -B(q).
+    VEC may be a list of matrices or an m-by-m-by-q array.
+
+    Example: vec2var([[[-0.1, 0.0], [0.0, -0.1]]], [[-0.4, 0.1], [0.2, -0.5]])
+    """
+    C = np.asarray(C, dtype=float)
+    if C.ndim != 2 or C.shape[0] != C.shape[1]:
+        raise ValueError("C must be a square matrix")
+    m = C.shape[0]
+    if isinstance(VEC, np.ndarray) and VEC.ndim == 3 and VEC.shape[2] == 0:
+        mats = []
+    elif isinstance(VEC, (list, tuple)) and len(VEC) == 0:
+        mats = []
+    else:
+        mats = _lags(VEC, "VEC")
+        if mats[0].shape != (m, m):
+            raise ValueError("VEC matrices must match the size of C")
+    q = len(mats)
+    var = np.zeros((m, m, q + 1))
+    var[:, :, 0] = C + np.eye(m) + (mats[0] if q else 0)
+    for j in range(1, q):
+        var[:, :, j] = mats[j] - mats[j - 1]
+    if q:
+        var[:, :, q] = -mats[q - 1]
+    return var
+
+
+def numeric_stats_m32_markov_groups():
+    return {"Markov chains": (asymptotics, hitprob, hittime, lazy, subchain, redistribute, mcmix),
+            "Econometrics": (var2vec, vec2var)}

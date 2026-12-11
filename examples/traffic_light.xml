@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Traffic light state chart: switched on at t = 1 s, cycles red (3 s) -> green (4 s) -> yellow (1 s); a pedestrian
+     request shortens green. Outputs drive a SignalPlot; the active top-level state (Off = 1, Run = 2) is logged. -->
+<model version="2" name="traffic_light">
+  <config solver="discrete" fixed_step="0.1" start_time="0" stop_time="20"/>
+  <blocks>
+    <block id="power" type="Step" x="40" y="60">
+      <param name="time" value="1"/>
+    </block>
+    <block id="request" type="Pulse" x="40" y="160">
+      <param name="period" value="8"/>
+      <param name="width" value="10"/>
+      <param name="delay" value="13"/>
+    </block>
+    <block id="light" type="StateMachine" x="200" y="80" width="140" height="100" sample_time="0.1">
+      <param name="state_output" value="on"/>
+      <chart>
+        <data name="go" scope="input" port="1"/>
+        <data name="ped" scope="input" port="2"/>
+        <data name="red" scope="output" port="1" initial="1"/>
+        <data name="yellow" scope="output" port="2"/>
+        <data name="green" scope="output" port="3"/>
+        <data name="cycles" scope="output" port="4"/>
+        <data name="T_red" scope="parameter" value="3"/>
+        <data name="T_green" scope="parameter" value="4"/>
+        <state id="Off" x="20" y="20" width="100" height="60">
+          <entry>red = 1; yellow = 0; green = 0;</entry>
+        </state>
+        <state id="Run" x="160" y="20" width="420" height="220">
+          <entry>cycles = 0;</entry>
+          <exit>red = 1; yellow = 0; green = 0;</exit>
+          <state id="Red" x="180" y="80" width="100" height="60">
+            <entry>red = 1; yellow = 0; green = 0;</entry>
+          </state>
+          <state id="Green" x="320" y="80" width="100" height="60">
+            <entry>red = 0; green = 1;</entry>
+            <exit>green = 0;</exit>
+          </state>
+          <state id="Yellow" x="460" y="80" width="100" height="60">
+            <entry>yellow = 1;</entry>
+          </state>
+        </state>
+        <transition to="Off"/>
+        <transition to="Red"/>
+        <transition from="Off" to="Run" label="[go &gt; 0]"/>
+        <transition from="Run" to="Off" label="[go == 0]" points="300,260 70,260"/>
+        <transition from="Red" to="Green" label="[after(T_red, sec)]"/>
+        <transition from="Green" to="Yellow" label="[after(T_green, sec) || (ped &gt; 0 &amp;&amp; after(10, tick))]"/>
+        <transition from="Yellow" to="Red" label="[after(10, tick)]/cycles += 1;"/>
+      </chart>
+    </block>
+    <block id="lamps" type="SignalPlot" x="420" y="60">
+      <param name="inputs" value="3"/>
+    </block>
+    <block id="mode" type="VariableSink" x="420" y="180">
+      <param name="name" value="mode"/>
+    </block>
+    <block id="count" type="Output" x="420" y="260"/>
+  </blocks>
+  <connections>
+    <connect from="power" to="light" input="1"/>
+    <connect from="request" to="light" input="2"/>
+    <connect from="light" to="lamps" input="1"/>
+    <connect from="light" output="2" to="lamps" input="2"/>
+    <connect from="light" output="3" to="lamps" input="3"/>
+    <connect from="light" output="4" to="count" input="1"/>
+    <connect from="light" output="5" to="mode" input="1"/>
+  </connections>
+</model>

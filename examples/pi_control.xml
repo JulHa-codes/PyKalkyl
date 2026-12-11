@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- PI control loop: reference step, PI controller submodel, PT1 actuator and PT2 plant. -->
+<model version="2" name="pi_control">
+  <config solver="ode4" fixed_step="0.001" start_time="0" stop_time="10"/>
+  <blocks>
+    <block id="r" type="Step" x="40" y="80">
+      <param name="time" value="1"/>
+      <param name="after" value="1"/>
+    </block>
+    <block id="err" type="Sum" x="140" y="80">
+      <param name="signs" value="+-"/>
+    </block>
+    <block id="ctrl" type="Submodel" x="240" y="80" width="80" height="50">
+      <system>
+        <blocks>
+          <block id="e" type="Input" x="20" y="60"><param name="port" value="1"/></block>
+          <block id="kp" type="Gain" x="120" y="20"><param name="gain" value="2"/></block>
+          <block id="ki" type="Gain" x="120" y="100"><param name="gain" value="1.5"/></block>
+          <block id="int" type="Integrator" x="220" y="100"/>
+          <block id="sum" type="Sum" x="320" y="60"><param name="signs" value="++"/></block>
+          <block id="u" type="Output" x="420" y="60"><param name="port" value="1"/></block>
+        </blocks>
+        <connections>
+          <connect from="e" to="kp" input="1"/>
+          <connect from="e" to="ki" input="1"/>
+          <connect from="ki" to="int" input="1"/>
+          <connect from="kp" to="sum" input="1"/>
+          <connect from="int" to="sum" input="2"/>
+          <connect from="sum" to="u" input="1"/>
+        </connections>
+      </system>
+    </block>
+    <block id="limit" type="Saturation" x="360" y="80">
+      <param name="upper" value="5"/>
+      <param name="lower" value="-5"/>
+    </block>
+    <block id="actuator" type="TransferFunction" x="460" y="80">
+      <param name="numerator" value="[1]"/>
+      <param name="denominator" value="[0.1 1]"/>
+    </block>
+    <block id="plant" type="TransferFunction" x="580" y="80">
+      <param name="numerator" value="[1]"/>
+      <param name="denominator" value="[0.5 1.5 1]"/>
+    </block>
+    <block id="y" type="Output" x="700" y="80"/>
+    <block id="u" type="VariableSink" x="460" y="180">
+      <param name="name" value="u"/>
+    </block>
+    <block id="scope" type="SignalPlot" x="700" y="180">
+      <param name="inputs" value="2"/>
+    </block>
+  </blocks>
+  <connections>
+    <connect from="r" to="err" input="1"/>
+    <connect from="plant" to="err" input="2"/>
+    <connect from="err" to="ctrl" input="1"/>
+    <connect from="ctrl" output="1" to="limit" input="1"/>
+    <connect from="limit" to="actuator" input="1"/>
+    <connect from="limit" to="u" input="1"/>
+    <connect from="actuator" to="plant" input="1"/>
+    <connect from="plant" to="y" input="1"/>
+    <connect from="r" to="scope" input="1"/>
+    <connect from="plant" to="scope" input="2"/>
+  </connections>
+</model>

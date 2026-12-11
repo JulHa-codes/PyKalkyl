@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Multirate discrete chain: a sine sampled every 0.1 s, a 0.05 s integrator, a 0.02 s filter. -->
+<model version="2" name="multirate">
+  <config solver="discrete" fixed_step="0.01" start_time="0" stop_time="2"/>
+  <blocks>
+    <block id="sine" type="Sine" x="40" y="80">
+      <param name="frequency" value="3.141592653589793"/>
+    </block>
+    <block id="hold" type="SampleHold" x="160" y="80" sample_time="0.1"/>
+    <block id="integral" type="DiscreteIntegrator" x="280" y="40" sample_time="0.05">
+      <param name="method" value="Trapezoidal"/>
+    </block>
+    <block id="filter" type="DiscreteTransferFunction" x="280" y="140" sample_time="0.02">
+      <param name="numerator" value="[0.2]"/>
+      <param name="denominator" value="[1 -0.8]"/>
+    </block>
+    <block id="sampled" type="Output" x="400" y="0"/>
+    <block id="integrated" type="Output" x="400" y="40"/>
+    <block id="filtered" type="Output" x="400" y="140"/>
+    <block id="scope" type="SignalPlot" x="400" y="220">
+      <param name="inputs" value="3"/>
+    </block>
+  </blocks>
+  <connections>
+    <connect from="sine" to="hold" input="1"/>
+    <connect from="hold" to="integral" input="1"/>
+    <connect from="hold" to="filter" input="1"/>
+    <connect from="hold" to="sampled" input="1"/>
+    <connect from="integral" to="integrated" input="1"/>
+    <connect from="filter" to="filtered" input="1"/>
+    <connect from="sine" to="scope" input="1"/>
+    <connect from="hold" to="scope" input="2"/>
+    <connect from="filter" to="scope" input="3"/>
+  </connections>
+</model>

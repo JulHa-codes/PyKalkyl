@@ -1,0 +1,10 @@
+.DS_Store
+.venv/
+.build-tools/
+.build/
+.swiftpm/
+xcuserdata/
+dist/
+__pycache__/
+*.py[cod]
+*.pkworkspace

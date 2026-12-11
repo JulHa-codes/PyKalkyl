@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling==1.29.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pykalkyl"
+version = "0.1.0"
+description = "A native scientific desktop environment with a shared Python runtime"
+requires-python = ">=3.13,<3.14"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+dependencies = [
+    "numpy==2.5.4",
+    "scipy==1.18.1",
+    "matplotlib==3.11.2",
+    "sympy==1.14.0",
+]
+
+[project.scripts]
+pykalkyl = "pykalkyl.cli:main"
+
+[dependency-groups]
+dev = ["hatchling==1.29.0"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pykalkyl"]
+
+[tool.uv]
+required-environments = [
+    "sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "sys_platform == 'win32' and platform_machine == 'AMD64'",
+]

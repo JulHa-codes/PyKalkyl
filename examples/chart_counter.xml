@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Up/down counter chart with a pause mode that remembers its direction (history) and a 0.5 s sample time. -->
+<model version="2" name="chart_counter">
+  <config solver="discrete" fixed_step="0.1" start_time="0" stop_time="30"/>
+  <blocks>
+    <block id="pause" type="Pulse" x="40" y="80">
+      <param name="period" value="10"/>
+      <param name="width" value="20"/>
+      <param name="delay" value="6"/>
+    </block>
+    <block id="counter" type="StateMachine" x="200" y="60" width="140" height="90" sample_time="0.5">
+      <param name="state_output" value="on"/>
+      <chart>
+        <data name="hold" scope="input" port="1"/>
+        <data name="n" scope="output" port="1"/>
+        <data name="limit" scope="parameter" value="5"/>
+        <state id="Count" x="20" y="20" width="300" height="160" history="true">
+          <state id="Up" x="40" y="60" width="100" height="60">
+            <during>n = n + 1;</during>
+          </state>
+          <state id="Down" x="180" y="60" width="100" height="60">
+            <during>n = n - 1;</during>
+          </state>
+        </state>
+        <state id="Paused" x="20" y="220" width="100" height="60"/>
+        <transition to="Count"/>
+        <transition to="Up"/>
+        <transition from="Up" to="Down" label="[n &gt;= limit]"/>
+        <transition from="Down" to="Up" label="[n &lt;= 0]"/>
+        <transition from="Count" to="Paused" label="[hold &gt; 0]"/>
+        <transition from="Paused" to="Count" label="[hold == 0 &amp;&amp; after(2, tick)]"/>
+      </chart>
+    </block>
+    <block id="scope" type="SignalPlot" x="420" y="60">
+      <param name="inputs" value="2"/>
+    </block>
+    <block id="n" type="Output" x="420" y="160"/>
+  </blocks>
+  <connections>
+    <connect from="pause" to="counter" input="1"/>
+    <connect from="counter" to="scope" input="1"/>
+    <connect from="counter" output="2" to="scope" input="2"/>
+    <connect from="counter" to="n" input="1"/>
+  </connections>
+</model>

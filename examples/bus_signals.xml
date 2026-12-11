@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Virtual buses (M31): a vehicle model bundles its signals with named lines into the bus "vehicle"
+     (nested bus "motion" with the elements speed and position, plus the throttle line named "command"),
+     a Unbundle picks elements by name (motion.speed and the whole sub-bus motion), a BreakpointSearch /
+     BreakpointInterpolation pair maps the speed to a drag force and a FileSink block writes [t; bus] to
+     bus_signals.csv when simulated with write_files=True (relative to the current directory). -->
+<model version="2" name="bus_signals">
+  <config solver="ode4" fixed_step="0.01" start_time="0" stop_time="10"/>
+  <blocks>
+    <block id="throttle" type="Step" x="40" y="60">
+      <param name="time" value="1"/>
+      <param name="after" value="2"/>
+    </block>
+    <block id="net" type="Sum" x="160" y="60">
+      <param name="signs" value="+-"/>
+    </block>
+    <block id="speed" type="Integrator" x="260" y="60"/>
+    <block id="position" type="Integrator" x="360" y="140"/>
+    <block id="motion" type="Bundle" x="460" y="80"/>
+    <block id="vehicle" type="Bundle" x="560" y="60"/>
+    <block id="select" type="Unbundle" x="660" y="60">
+      <param name="signals" value="motion.speed,motion"/>
+    </block>
+    <block id="grid" type="BreakpointSearch" x="260" y="240">
+      <param name="breakpoints" value="[0 1 2 4 8]"/>
+      <param name="extrapolation" value="linear"/>
+    </block>
+    <block id="drag" type="BreakpointInterpolation" x="380" y="240">
+      <param name="table" value="[0 0.1 0.4 1.6 6.4]"/>
+    </block>
+    <block id="log" type="FileSink" x="660" y="200">
+      <param name="filename" value="bus_signals.csv"/>
+      <param name="variable" value="vehicle"/>
+    </block>
+    <block id="v" type="Output" x="800" y="40"/>
+    <block id="u" type="Output" x="800" y="80"/>
+    <block id="state" type="Output" x="800" y="120"/>
+  </blocks>
+  <connections>
+    <connect from="throttle" to="net" input="1"/>
+    <connect from="drag" to="net" input="2"/>
+    <connect from="net" to="speed" input="1"/>
+    <connect from="speed" to="position" input="1"/>
+    <connect from="speed" to="grid" input="1"/>
+    <connect from="grid" output="1" to="drag" input="1"/>
+    <connect from="grid" output="2" to="drag" input="2"/>
+    <connect from="speed" to="motion" input="1" name="speed"/>
+    <connect from="position" to="motion" input="2" name="position"/>
+    <connect from="motion" to="vehicle" input="1"/>
+    <connect from="throttle" to="vehicle" input="2" name="command"/>
+    <connect from="vehicle" to="select" input="1"/>
+    <connect from="vehicle" to="log" input="1"/>
+    <connect from="select" output="1" to="v" input="1"/>
+    <connect from="throttle" to="u" input="1"/>
+    <connect from="select" output="2" to="state" input="1"/>
+  </connections>
+</model>

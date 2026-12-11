@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<model version="1">
+  <blocks>
+    <block id="u" type="Input"/>
+    <block id="offset" type="Constant" value="1"/>
+    <block id="feedback" type="Gain" gain="0.5"/>
+    <block id="sum" type="Sum"/>
+    <block id="delay" type="SampleDelay" initial="2"/>
+    <block id="y" type="Output"/>
+    <block id="previous" type="Output"/>
+  </blocks>
+  <connections>
+    <connect from="u" to="sum" input="1"/>
+    <connect from="offset" to="sum" input="2"/>
+    <connect from="feedback" to="sum" input="3"/>
+    <connect from="delay" to="feedback" input="1"/>
+    <connect from="sum" to="delay" input="1"/>
+    <connect from="sum" to="y" input="1"/>
+    <connect from="delay" to="previous" input="1"/>
+  </connections>
+</model>

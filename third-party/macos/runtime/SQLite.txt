@@ -1,0 +1,5 @@
+SQLite 3.53.1 (statically linked into libpython3.13)
+
+The SQLite source code is dedicated to the public domain by its authors
+(https://sqlite.org/copyright.html). No license text is required; it is listed
+here for completeness.

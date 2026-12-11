@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- PID control loop with a nonlinear valve characteristic (Lookup1D) and an actuator limit (Saturation). -->
+<model version="2" name="pid_lookup">
+  <config solver="ode4" fixed_step="0.002" start_time="0" stop_time="15"/>
+  <blocks>
+    <block id="r" type="Step" x="40" y="80">
+      <param name="time" value="0.5"/>
+      <param name="after" value="1"/>
+    </block>
+    <block id="err" type="Sum" x="140" y="80">
+      <param name="signs" value="+-"/>
+    </block>
+    <block id="pid" type="PID" x="240" y="80">
+      <param name="P" value="2"/>
+      <param name="I" value="1.2"/>
+      <param name="D" value="0.3"/>
+      <param name="N" value="50"/>
+      <param name="upper" value="3"/>
+      <param name="lower" value="-3"/>
+    </block>
+    <block id="limit" type="Saturation" x="340" y="80">
+      <param name="upper" value="2"/>
+      <param name="lower" value="-2"/>
+    </block>
+    <block id="valve" type="Lookup1D" x="440" y="80">
+      <param name="breakpoints" value="[-2 -1 0 1 2]"/>
+      <param name="table" value="[-3 -1.4 0 1.4 3]"/>
+    </block>
+    <block id="plant" type="TransferFunction" x="560" y="80">
+      <param name="numerator" value="[1]"/>
+      <param name="denominator" value="[0.5 1.5 1]"/>
+    </block>
+    <block id="y" type="Output" x="700" y="80"/>
+    <block id="u" type="VariableSink" x="440" y="180">
+      <param name="name" value="u"/>
+    </block>
+    <block id="scope" type="SignalPlot" x="700" y="180">
+      <param name="inputs" value="2"/>
+    </block>
+  </blocks>
+  <connections>
+    <connect from="r" to="err" input="1"/>
+    <connect from="plant" to="err" input="2"/>
+    <connect from="err" to="pid" input="1"/>
+    <connect from="pid" to="limit" input="1"/>
+    <connect from="limit" to="valve" input="1"/>
+    <connect from="limit" to="u" input="1"/>
+    <connect from="valve" to="plant" input="1"/>
+    <connect from="plant" to="y" input="1"/>
+    <connect from="r" to="scope" input="1"/>
+    <connect from="plant" to="scope" input="2"/>
+  </connections>
+</model>

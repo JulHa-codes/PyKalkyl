@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Harmonic oscillator x'' = -w^2 x (w = 2 rad/s) with two integrators; x(0) = 1, v(0) = 0. -->
+<model version="2" name="oscillator">
+  <config solver="ode4" fixed_step="0.01" start_time="0" stop_time="10"/>
+  <blocks>
+    <block id="accel" type="Gain" x="40" y="80">
+      <param name="gain" value="-4"/>
+    </block>
+    <block id="velocity" type="Integrator" x="160" y="80">
+      <param name="initial" value="0"/>
+    </block>
+    <block id="position" type="Integrator" x="280" y="80">
+      <param name="initial" value="1"/>
+    </block>
+    <block id="x" type="Output" x="400" y="60"/>
+    <block id="v" type="Output" x="400" y="120"/>
+    <block id="energy" type="VariableSink" x="400" y="180">
+      <param name="name" value="position"/>
+    </block>
+  </blocks>
+  <connections>
+    <connect from="position" to="accel" input="1"/>
+    <connect from="accel" to="velocity" input="1"/>
+    <connect from="velocity" to="position" input="1"/>
+    <connect from="position" to="x" input="1"/>
+    <connect from="velocity" to="v" input="1"/>
+    <connect from="position" to="energy" input="1"/>
+  </connections>
+</model>

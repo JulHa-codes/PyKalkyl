@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Conditional submodels: an enabled integrator (states reset on enabling, output reset while disabled)
+     driven by a pulse, a triggered counter that counts rising edges of a square wave, and an integrator
+     that is reset on the same edges. Signals cross the diagram through a global TagSend/TagReceive pair. -->
+<model version="2" name="enabled_subsystem">
+  <config solver="ode4" fixed_step="0.01" start_time="0" stop_time="4"/>
+  <blocks>
+    <block id="drive" type="Sine" x="40" y="40">
+      <param name="amplitude" value="2"/>
+      <param name="bias" value="2"/>
+    </block>
+    <block id="gate" type="Pulse" x="40" y="120">
+      <param name="period" value="1"/>
+      <param name="width" value="60"/>
+    </block>
+    <block id="hold" type="Submodel" x="200" y="60" width="100" height="70">
+      <system>
+        <blocks>
+          <block id="u" type="Input"><param name="port" value="1"/></block>
+          <block id="on" type="EnableInput"><param name="states_when_enabling" value="reset"/></block>
+          <block id="int" type="Integrator"/>
+          <block id="y" type="Output">
+            <param name="port" value="1"/>
+            <param name="when_disabled" value="reset"/>
+            <param name="initial" value="-1"/>
+          </block>
+        </blocks>
+        <connections>
+          <connect from="u" to="int" input="1"/>
+          <connect from="int" to="y" input="1"/>
+        </connections>
+      </system>
+    </block>
+    <block id="square" type="Pulse" x="40" y="220">
+      <param name="period" value="0.5"/>
+      <param name="amplitude" value="2"/>
+    </block>
+    <block id="edge" type="Bias" x="140" y="220">
+      <param name="bias" value="-1"/>
+    </block>
+    <block id="tx" type="TagSend" x="240" y="220">
+      <param name="tag" value="edges"/>
+      <param name="visibility" value="global"/>
+    </block>
+    <block id="one" type="Constant" x="40" y="300"/>
+    <block id="counter" type="Submodel" x="200" y="300" width="100" height="70">
+      <system>
+        <blocks>
+          <block id="inc" type="Input"><param name="port" value="1"/></block>
+          <block id="clk" type="TriggerInput"><param name="trigger" value="rising"/></block>
+          <block id="rx" type="TagReceive"><param name="tag" value="edges"/></block>
+          <block id="last" type="SampleDelay"/>
+          <block id="add" type="Sum"><param name="signs" value="++"/></block>
+          <block id="count" type="Output"><param name="port" value="1"/></block>
+          <block id="seen" type="Discard"/>
+        </blocks>
+        <connections>
+          <connect from="inc" to="add" input="1"/>
+          <connect from="last" to="add" input="2"/>
+          <connect from="add" to="last" input="1"/>
+          <connect from="add" to="count" input="1"/>
+          <connect from="rx" to="seen" input="1"/>
+        </connections>
+      </system>
+    </block>
+    <block id="rx" type="TagReceive" x="200" y="400">
+      <param name="tag" value="edges"/>
+    </block>
+    <block id="ramp" type="Integrator" x="320" y="400">
+      <param name="reset" value="rising"/>
+    </block>
+    <block id="held" type="Output" x="420" y="60"/>
+    <block id="count" type="Output" x="420" y="300"/>
+    <block id="sawtooth" type="Output" x="420" y="400"/>
+    <block id="scope" type="SignalPlot" x="420" y="160">
+      <param name="inputs" value="2"/>
+    </block>
+  </blocks>
+  <connections>
+    <connect from="drive" to="hold" input="1"/>
+    <connect from="gate" to="hold" input="2"/>
+    <connect from="square" to="edge" input="1"/>
+    <connect from="edge" to="tx" input="1"/>
+    <connect from="one" to="counter" input="1"/>
+    <connect from="edge" to="counter" input="2"/>
+    <connect from="one" to="ramp" input="1"/>
+    <connect from="rx" to="ramp" input="2"/>
+    <connect from="hold" to="held" input="1"/>
+    <connect from="counter" to="count" input="1"/>
+    <connect from="ramp" to="sawtooth" input="1"/>
+    <connect from="gate" to="scope" input="1"/>
+    <connect from="hold" to="scope" input="2"/>
+  </connections>
+</model>

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Vector signals: a constant 3-vector and a sine are muxed into a 4-vector, mixed by a matrix gain,
+     split by a VectorSplit, reduced by a one-input Sum, reordered by a Selector and integrated element-wise. -->
+<model version="2" name="vector_mux">
+  <config solver="ode4" fixed_step="0.01" start_time="0" stop_time="2"/>
+  <blocks>
+    <block id="bias" type="Constant" x="40" y="40">
+      <param name="value" value="[1 2 3]"/>
+    </block>
+    <block id="wave" type="Sine" x="40" y="140">
+      <param name="frequency" value="3.141592653589793"/>
+    </block>
+    <block id="mux" type="VectorJoin" x="160" y="80" width="10" height="80">
+      <param name="inputs" value="2"/>
+    </block>
+    <block id="mix" type="Gain" x="260" y="80">
+      <param name="gain" value="[1 0 0 1; 0 1 1 0; 0.5 0.5 0.5 0.5]"/>
+      <param name="multiplication" value="Matrix"/>
+    </block>
+    <block id="split" type="VectorSplit" x="380" y="40" width="10" height="80">
+      <param name="widths" value="[1 2]"/>
+    </block>
+    <block id="total" type="Sum" x="380" y="160">
+      <param name="signs" value="+"/>
+    </block>
+    <block id="pick" type="Selector" x="260" y="240">
+      <param name="indices" value="[4 1]"/>
+    </block>
+    <block id="area" type="Integrator" x="380" y="240">
+      <param name="initial" value="[0 1]"/>
+    </block>
+    <block id="first" type="Output" x="500" y="20"/>
+    <block id="rest" type="Output" x="500" y="80"/>
+    <block id="sum" type="Output" x="500" y="160"/>
+    <block id="integral" type="Output" x="500" y="240"/>
+    <block id="log" type="VariableSink" x="380" y="320">
+      <param name="name" value="mixed"/>
+    </block>
+    <block id="scope" type="SignalPlot" x="500" y="320">
+      <param name="inputs" value="2"/>
+    </block>
+  </blocks>
+  <connections>
+    <connect from="bias" to="mux" input="1"/>
+    <connect from="wave" to="mux" input="2"/>
+    <connect from="mux" to="mix" input="1"/>
+    <connect from="mix" to="split" input="1"/>
+    <connect from="mix" to="total" input="1"/>
+    <connect from="mix" to="log" input="1"/>
+    <connect from="mux" to="pick" input="1"/>
+    <connect from="pick" to="area" input="1"/>
+    <connect from="split" to="first" input="1"/>
+    <connect from="split" output="2" to="rest" input="1"/>
+    <connect from="total" to="sum" input="1"/>
+    <connect from="area" to="integral" input="1"/>
+    <connect from="wave" to="scope" input="1"/>
+    <connect from="area" to="scope" input="2"/>
+  </connections>
+</model>

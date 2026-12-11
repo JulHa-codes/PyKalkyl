@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Bouncing ball (ode45 with zero-crossing detection): x'' = -g, x(0) = 10 m. When the position crosses
+     zero (falling edge of the reset input) the velocity integrator is reset to its external initial
+     condition -e*v, where v is the velocity at the previous major step (Memory). The solver locates the
+     impact to abs_tol in time and takes major steps just before and just after it. -->
+<model version="2" name="bouncing_ball">
+  <config solver="ode45" fixed_step="0.01" start_time="0" stop_time="5" rel_tol="1e-06" abs_tol="1e-08"/>
+  <blocks>
+    <block id="gravity" type="Constant" x="40" y="80">
+      <param name="value" value="-9.81"/>
+    </block>
+    <block id="velocity" type="Integrator" x="200" y="80">
+      <param name="initial" value="0"/>
+      <param name="reset" value="falling"/>
+      <param name="initial_source" value="external"/>
+    </block>
+    <block id="position" type="Integrator" x="360" y="80">
+      <param name="initial" value="10"/>
+    </block>
+    <block id="restitution" type="Gain" x="200" y="200">
+      <param name="gain" value="-0.8"/>
+    </block>
+    <block id="previous" type="Memory" x="80" y="200"/>
+    <block id="x" type="Output" x="500" y="60"/>
+    <block id="v" type="Output" x="500" y="120"/>
+  </blocks>
+  <connections>
+    <connect from="gravity" to="velocity" input="1"/>
+    <connect from="position" to="velocity" input="2"/>
+    <connect from="previous" to="velocity" input="3"/>
+    <connect from="velocity" to="position" input="1"/>
+    <connect from="velocity" to="restitution" input="1"/>
+    <connect from="restitution" to="previous" input="1"/>
+    <connect from="position" to="x" input="1"/>
+    <connect from="velocity" to="v" input="1"/>
+  </connections>
+</model>
